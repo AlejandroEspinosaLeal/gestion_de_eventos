@@ -1,0 +1,639 @@
+openapi: 3.1.0
+info:
+  title: API de Gestión de Eventos
+  version: 1.0.0
+  description: >
+    API REST para gestionar eventos, organizadores y participantes con autenticación JWT,
+    autorización por roles (PARTICIPANTE, ORGANIZADOR), revocación de tokens por JTI y CORS
+    configurado para cliente Angular.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Entorno local de desarrollo
+tags:
+  - name: Auth
+    description: Registro, inicio de sesión, perfil autenticado y cierre de sesión con JWT
+  - name: Eventos
+    description: Gestión CRUD y consultas paginadas de eventos
+  - name: Organizadores
+    description: Consulta y alta de organizadores
+  - name: Participantes
+    description: Consulta y alta de participantes
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Registrar un nuevo usuario
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequestDTO'
+      responses:
+        '201':
+          description: Usuario registrado correctamente con token JWT emitido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponseDTO'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Iniciar sesión y obtener token JWT
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestDTO'
+      responses:
+        '200':
+          description: Autenticación correcta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponseDTO'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Obtener los datos del usuario autenticado
+      operationId: me
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Datos del usuario autenticado (sin contraseña)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponseDTO'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Cerrar sesión y revocar el token JWT actual por JTI
+      operationId: logout
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sesión cerrada y token revocado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponseDTO'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/eventos:
+    get:
+      tags: [Eventos]
+      summary: Listar eventos paginados (requiere usuario autenticado)
+      operationId: listarEventos
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: sort
+          in: query
+          schema:
+            type: string
+            example: id,asc
+      responses:
+        '200':
+          description: Página de eventos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventoPageResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Eventos]
+      summary: Crear un nuevo evento (solo ORGANIZADOR)
+      operationId: crearEvento
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventoRequestDTO'
+      responses:
+        '201':
+          description: Evento creado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventoResponseDTO'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /api/v1/eventos/id/{id}:
+    get:
+      tags: [Eventos]
+      summary: Obtener un evento por identificador (requiere usuario autenticado)
+      operationId: obtenerEventoPorId
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Evento encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventoResponseDTO'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/eventos/nombre/{nombre}:
+    get:
+      tags: [Eventos]
+      summary: Obtener un evento por nombre exacto (requiere usuario autenticado)
+      operationId: obtenerEventoPorNombre
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: nombre
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Evento encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventoResponseDTO'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/eventos/{id}:
+    put:
+      tags: [Eventos]
+      summary: Actualizar un evento existente (solo ORGANIZADOR)
+      operationId: actualizarEvento
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventoRequestDTO'
+      responses:
+        '200':
+          description: Evento actualizado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventoResponseDTO'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    delete:
+      tags: [Eventos]
+      summary: Cancelar/eliminar un evento (solo ORGANIZADOR)
+      operationId: eliminarEvento
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Evento eliminado correctamente
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/organizadores:
+    get:
+      tags: [Organizadores]
+      summary: Listar organizadores (requiere usuario autenticado)
+      operationId: listarOrganizadores
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista de organizadores
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizadorResponseDTO'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Organizadores]
+      summary: Crear un organizador (solo ORGANIZADOR)
+      operationId: crearOrganizador
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizadorRequestDTO'
+      responses:
+        '201':
+          description: Organizador creado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizadorResponseDTO'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/participantes:
+    get:
+      tags: [Participantes]
+      summary: Listar participantes (requiere usuario autenticado)
+      operationId: listarParticipantes
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista de participantes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ParticipanteResponseDTO'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Participantes]
+      summary: Crear un participante (solo ORGANIZADOR)
+      operationId: crearParticipante
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParticipanteRequestDTO'
+      responses:
+        '201':
+          description: Participante creado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipanteResponseDTO'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequestError:
+      description: Petición inválida o error de validación
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    UnauthorizedError:
+      description: No autenticado, credenciales incorrectas o token inválido/expirado/revocado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ForbiddenError:
+      description: Autenticado pero sin permisos suficientes para esta operación
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFoundError:
+      description: Recurso no encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ConflictError:
+      description: Conflicto por recurso duplicado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+  schemas:
+    Rol:
+      type: string
+      enum:
+        - PARTICIPANTE
+        - ORGANIZADOR
+
+    RegisterRequestDTO:
+      type: object
+      required:
+        - username
+        - email
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          example: ana_org
+        email:
+          type: string
+          format: email
+          maxLength: 120
+          example: ana@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 100
+        rol:
+          $ref: '#/components/schemas/Rol'
+
+    LoginRequestDTO:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          description: Nombre de usuario o correo electrónico
+          example: ana_org
+        password:
+          type: string
+          format: password
+
+    UsuarioResponseDTO:
+      type: object
+      required:
+        - id
+        - username
+        - email
+        - rol
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        rol:
+          $ref: '#/components/schemas/Rol'
+
+    AuthResponseDTO:
+      type: object
+      required:
+        - token
+        - tokenType
+        - expiresAt
+        - usuario
+      properties:
+        token:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresAt:
+          type: string
+          format: date-time
+        usuario:
+          $ref: '#/components/schemas/UsuarioResponseDTO'
+
+    MessageResponseDTO:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+
+    EventoRequestDTO:
+      type: object
+      required:
+        - nombre
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+        descripcion:
+          type: string
+          maxLength: 500
+        fechaInicio:
+          type: string
+          format: date-time
+        fechaFin:
+          type: string
+          format: date-time
+        organizadorId:
+          type: integer
+          format: int64
+
+    EventoResponseDTO:
+      type: object
+      required:
+        - id
+        - nombre
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        fechaInicio:
+          type: string
+          nullable: true
+        fechaFin:
+          type: string
+          nullable: true
+        organizadorId:
+          type: integer
+          format: int64
+          nullable: true
+
+    EventoPageResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventoResponseDTO'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        number:
+          type: integer
+        size:
+          type: integer
+
+    OrganizadorRequestDTO:
+      type: object
+      required:
+        - nombre
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+
+    OrganizadorResponseDTO:
+      type: object
+      required:
+        - id
+        - nombre
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+
+    ParticipanteRequestDTO:
+      type: object
+      required:
+        - nombre
+        - usuario
+        - contrasenia
+        - eventoId
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 150
+        usuario:
+          type: string
+          minLength: 6
+          maxLength: 15
+        contrasenia:
+          type: string
+          format: password
+          minLength: 6
+        eventoId:
+          type: integer
+          format: int64
+
+    ParticipanteResponseDTO:
+      type: object
+      required:
+        - id
+        - nombre
+        - usuario
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        usuario:
+          type: string
+        eventoId:
+          type: integer
+          format: int64
+          nullable: true
+
+    ApiError:
+      type: object
+      required:
+        - timestamp
+        - status
+        - error
+        - message
+        - path
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
